@@ -1,7 +1,7 @@
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument
-from launch.conditions import IfCondition
-from launch.substitutions import Command, LaunchConfiguration, PathJoinSubstitution, PythonExpression
+from launch.actions import DeclareLaunchArgument, GroupAction
+from launch.conditions import IfCondition, UnlessCondition
+from launch.substitutions import Command, LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
@@ -12,7 +12,7 @@ def generate_launch_description():
     model = LaunchConfiguration("model")
     rviz_config = LaunchConfiguration("rviz_config")
     use_gui = LaunchConfiguration("use_gui")
-    use_joint_state_publisher = PythonExpression(["'", use_gui, "' != 'true'"])
+    hardware = LaunchConfiguration("use_hardware")
 
     robot_description = {
         "robot_description": ParameterValue(
@@ -46,17 +46,32 @@ def generate_launch_description():
             output="screen",
             parameters=[robot_description],
         ),
+        DeclareLaunchArgument("use_hardware", default_value="false"),
+        DeclareLaunchArgument("serial_port", default_value="/dev/ttyUSB0"),
+        DeclareLaunchArgument("baud_rate", default_value="115200"),
+        DeclareLaunchArgument("left_servo_id", default_value="1"),
+        DeclareLaunchArgument("right_servo_id", default_value="2"),
+        DeclareLaunchArgument("update_rate_hz", default_value="20.0"),
+        DeclareLaunchArgument("state_request_timeout_ms", default_value="300"),
+        GroupAction(condition=UnlessCondition(hardware), actions=[
+            Node(package="joint_state_publisher_gui", executable="joint_state_publisher_gui",
+                 condition=IfCondition(use_gui)),
+            Node(package="joint_state_publisher", executable="joint_state_publisher",
+                 condition=UnlessCondition(use_gui)),
+        ]),
         Node(
-            package="joint_state_publisher_gui",
-            executable="joint_state_publisher_gui",
-            name="joint_state_publisher_gui",
-            condition=IfCondition(use_gui),
-        ),
-        Node(
-            package="joint_state_publisher",
-            executable="joint_state_publisher",
-            name="joint_state_publisher",
-            condition=IfCondition(use_joint_state_publisher),
+            package="sms_sts_demo", executable="sms_sts_one_joint_node",
+            name="sms_sts_multi_joint_node", output="screen", condition=IfCondition(hardware),
+            parameters=[{
+                "serial_port": LaunchConfiguration("serial_port"),
+                "baud_rate": LaunchConfiguration("baud_rate"),
+                "update_rate_hz": ParameterValue(LaunchConfiguration("update_rate_hz"), value_type=float),
+                "state_request_timeout_ms": LaunchConfiguration("state_request_timeout_ms"),
+                "servo_ids": ParameterValue(["[", LaunchConfiguration("left_servo_id"), ", ",
+                              LaunchConfiguration("right_servo_id"), "]"], value_type=list[int]),
+                "joint_names": ["left_wheel_joint", "right_wheel_joint"],
+                "topic_prefixes": ["left_servo", "right_servo"],
+            }],
         ),
         Node(
             package="rviz2",

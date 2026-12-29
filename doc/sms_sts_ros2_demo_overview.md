@@ -9,7 +9,7 @@ The one-joint hardware path has been verified with an ESP32 running `sms-sts-dri
 Launch the hardware path with the device currently assigned by Linux:
 
 ```sh
-ros2 launch sms_sts_demo display.launch.py \
+ros2 launch sms_sts_demo display_one_drive.launch.py \
   use_hardware:=true \
   servo_id:=1 \
   serial_port:=/dev/ttyUSB1
@@ -52,7 +52,44 @@ This demo is split into two repositories because two different computers are inv
   - Publishes ROS joint state data for RViz.
   - Subscribes to a ROS command topic and converts radians into raw servo ticks.
 
-## System Data Flow
+## Velocity and two-drive operation
+
+Both displays start with simulated joint sliders. Add `use_hardware:=true` to replace the sliders with serial feedback. Run only one hardware launch per serial port.
+
+| Launch file | Default ID | Joint | Position (rad) | Speed (rad/s) |
+|---|---:|---|---|---|
+| display_one_drive.launch.py | 1 | wheel_joint | /servo/command | /servo/speed |
+| display_two_drives.launch.py | 1 | left_wheel_joint | /left_servo/command | /left_servo/speed |
+| display_two_drives.launch.py | 2 | right_wheel_joint | /right_servo/command | /right_servo/speed |
+
+For one drive, run the following in another terminal after starting the hardware launch. The publication rate is 10 Hz and the commanded speed is 1 rad/s.
+
+```sh
+ros2 topic pub -r 10 /servo/speed std_msgs/msg/Float64 "{data: 1.0}"
+```
+
+For two drives, start the shared bridge with the actual USB device.
+
+```sh
+ros2 launch sms_sts_demo display_two_drives.launch.py use_hardware:=true serial_port:=/dev/ttyUSB0
+```
+
+Check `ros2 topic echo /joint_states --once` for both joint names before commanding motion. Use separate terminals for the two streams with the flanges free to turn.
+
+```sh
+ros2 topic pub -r 10 /left_servo/speed std_msgs/msg/Float64 "{data: 1.0}"
+ros2 topic pub -r 10 /right_servo/speed std_msgs/msg/Float64 "{data: 1.0}"
+```
+
+Each Float64 sample sends one `SPEED` command. Stop the corresponding publisher with Ctrl+C before switching modes. The firmware requests zero speed after 500 ms without updates per ID. To explicitly request zero on the left, run
+
+```sh
+ros2 topic pub --once /left_servo/speed std_msgs/msg/Float64 "{data: 0.0}"
+```
+
+The default signed scale maps 1 rad/s to approximately −652 raw units. The bridge sends zero for nonfinite speed or a raw magnitude above 3400. See the [bench measurements](DEVELOPMENT_ROADMAP.md#d1--one-joint-velocity-demonstration) for calibration limits.
+
+## One-drive position data flow
 
 - ROS 2 command path:
   - User publishes a command:
@@ -172,7 +209,7 @@ This demo is split into two repositories because two different computers are inv
   - `rviz/sms_sts.rviz`
     - RViz configuration.
     - Displays the robot model and TF.
-  - `launch/display.launch.py`
+  - `launch/display_one_drive.launch.py`
     - Starts the visual demo.
     - Can run either simulated GUI mode or real hardware mode.
   - `src/sms_sts_one_joint_node.cpp`
@@ -224,23 +261,23 @@ This demo is split into two repositories because two different computers are inv
   - Uses `joint_state_publisher_gui`.
   - Good for checking URDF and RViz.
   - Command:
-    - `ros2 launch sms_sts_demo display.launch.py`
+    - `ros2 launch sms_sts_demo display_one_drive.launch.py`
 
 - Hardware mode:
   - Uses the ESP32 and real servo.
   - Starts `sms_sts_one_joint_node`.
   - Does not start the GUI slider.
   - Command:
-    - `ros2 launch sms_sts_demo display.launch.py use_hardware:=true`
+    - `ros2 launch sms_sts_demo display_one_drive.launch.py use_hardware:=true`
 
 - Hardware mode with explicit serial port:
   - Example:
-    - `ros2 launch sms_sts_demo display.launch.py use_hardware:=true serial_port:=/dev/ttyUSB0`
+    - `ros2 launch sms_sts_demo display_one_drive.launch.py use_hardware:=true serial_port:=/dev/ttyUSB0`
 
 - Hardware mode with slower polling:
   - Useful if the ESP32 serial parser is overloaded.
   - Example:
-    - `ros2 launch sms_sts_demo display.launch.py use_hardware:=true update_rate_hz:=50.0 state_request_timeout_ms:=150`
+    - `ros2 launch sms_sts_demo display_one_drive.launch.py use_hardware:=true update_rate_hz:=50.0 state_request_timeout_ms:=150`
 
 ## Build Steps
 
@@ -251,7 +288,7 @@ This demo is split into two repositories because two different computers are inv
   - `source install/setup.zsh`
 
 - Launch RViz with hardware:
-  - `ros2 launch sms_sts_demo display.launch.py use_hardware:=true`
+  - `ros2 launch sms_sts_demo display_one_drive.launch.py use_hardware:=true`
 
 - Send a command:
   - `ros2 topic pub /servo/command std_msgs/msg/Float64 "{data: 1.0}" --once`
@@ -283,6 +320,8 @@ This demo is split into two repositories because two different computers are inv
   - Adjust `raw_center`.
 
 ## Common Problems
+
+A connection log confirms the port opened. If feedback times out, close other serial clients and verify the selected IDs. With ROS stopped, check `READ 1` and `READ 2` individually. Firmware 4e4e01d attempts registration at startup. A failed registration can cause persistent read failures. Reflashing restored feedback during one test, but the cause was not isolated.
 
 - RViz says no transform from `servo_flange` to `base_link`:
   - `/joint_states` is probably missing.
@@ -322,8 +361,6 @@ This demo is split into two repositories because two different computers are inv
 - The firmware should stay responsible for direct servo bus communication.
 - The ROS 2 node should stay responsible for ROS topics, units, URDF state, and RViz integration.
 - Keeping this separation makes it easier to extend the demo later to:
-  - two servos
   - a differential drive robot
-  - velocity control
   - odometry
   - `ros2_control`
