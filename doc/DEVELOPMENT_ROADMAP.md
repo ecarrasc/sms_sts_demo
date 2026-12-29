@@ -92,18 +92,57 @@ The operator reported similar mechanical whine on both drives, slightly louder a
 
 Next, verify each physical ID against its joint, compare both measured speeds and test independent stopping by ending one stream while the other continues. Check position control and feedback for both IDs.
 
-## D3 — Versioned ASCII protocol demonstration
+## D3 — Versioned ASCII protocol and grouped motor control
 
-The node matches sequence IDs for `GET_STATES` and times out pending requests. Remaining work includes
+**Objective** — Verify a readable, versioned serial contract for grouped velocity control and feedback ahead of RMRE M5.
 
-- `ACK` and `ERROR` responses.
-- `SET_VELOCITIES` for grouped actuator updates.
-- Review single-state sequencing. Firmware currently uses `READ <id>`.
-- Explicit `STOP`.
-- Bounded parsing and request timeouts.
-- Host-side tests for malformed, rejected and delayed responses.
+Firmware revision `4e4e01d` includes initial `SET_VELOCITIES`, `GET_STATES`, `PING` and `STOP` handlers. The demo already matches batch feedback sequence IDs and times out pending requests. It still sends individual velocity commands.
 
-The ASCII format is retained because students can inspect it with a serial terminal. The protocol semantics should be stable independently of the eventual wire encoding.
+### D3.1 — Protocol specification — documented
+
+See `sms-sts-driver/doc/v0.5_multi_servo_serial_protocol.md` for the wire contract, example exchange and implementation gaps at `4e4e01d`.
+
+- Documented v0.5 command syntax, response framing, sequence IDs, acknowledgements and error codes.
+- Defined startup, timeout, explicit stop and recovery behavior, including partial bus-write failures.
+- Retained D0–D2 commands and documented how single-servo `READ <id>` relates to sequenced batch feedback.
+
+### D3.2 — ESP32 firmware (`sms-sts-driver`) — implemented, bench checks pending
+
+On 2026-12-29 the firmware build and simulated bus tests passed. The operator confirmed `GET_STATES 3` in Minicom. No grouped motion results have been recorded. After restart, confirm the serial device and use only one serial client at a time.
+
+Resume with fresh feedback for IDs 1 and 2. With operator approval and a safe bench setup, check same and opposite directions, both 500 ms watchdogs and explicit STOP. Verify actual stopping separately from acknowledgements. Test continuous 10 Hz commands with feedback and fault recovery. Record the flashed revision and results. D3.3 is the next software task.
+
+- Validate the entire `SET_VELOCITIES` request before changing modes or writing commands. Reject malformed input, duplicate or unregistered IDs and speeds outside model limits.
+- Bound input parsing, report consistent `ACK` and `ERROR` results and verify `GET_STATES` framing and feedback validity.
+- Improve registration and communication recovery without replaying stale motion commands. Avoid redundant mode writes.
+- Preserve the independent 500 ms velocity watchdogs and verify explicit `STOP` across the configured inventory.
+
+### D3.3 — ROS 2 integration (`sms_sts_demo`)
+
+- Add the proposed `/servos/velocities` topic using `std_msgs/msg/Float64MultiArray` in rad/s. Require one value per actuator in configured inventory order.
+- Apply each actuator's signed conversion and send one serial request per group. Keep individual position and velocity topics and define how competing commands are handled.
+- Match acknowledgements and errors by sequence ID. Detect missing responses and stale feedback.
+
+With default IDs and scales, the proposed mapping for `[1.0, 1.0]` and sequence 42 is
+
+```text
+SET_VELOCITIES 2 1 -652 2 -652 42
+ACK 42 applied
+```
+
+### D3.4 — Verification
+
+- Exercise equal, opposite and unequal two-motor velocities, explicit stop and publisher loss.
+- Test malformed requests, invalid IDs, rejected commands, delayed or missing responses, communication loss and recovery.
+- Verify four-actuator operation with a protocol mock. Record physical two-drive results separately.
+- Measure command latency, feedback frequency and the time between motor updates. Use these results to assess whether synchronized bus writes are needed.
+
+### D3.5 — Documentation and RMRE handoff
+
+- Publish the finalized v0.5 specification in the driver documentation and update the demo guide and roadmap.
+- Record tested revisions, commands, measurements, failures and limitations. Identify the protocol guarantees and remaining dependencies for RMRE M5.
+
+D3 keeps ASCII commands inspectable in a serial terminal. One grouped USB request still produces sequential servo-bus writes. Synchronized bus writes, binary transport and the RMRE `ros2_control` adapter remain outside D3.
 
 ## D4 — Multi-servo RViz demonstration
 
