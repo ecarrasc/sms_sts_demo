@@ -30,7 +30,7 @@ install(
 )
 
 install(
-  DIRECTORY doc launch rviz urdf
+  DIRECTORY doc launch meshes rviz urdf
   DESTINATION share/${PROJECT_NAME}
 )
 

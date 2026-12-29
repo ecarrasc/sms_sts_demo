@@ -3,6 +3,7 @@ from launch.actions import DeclareLaunchArgument
 from launch.conditions import IfCondition
 from launch.substitutions import Command, LaunchConfiguration, PathJoinSubstitution, PythonExpression
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
 
 
@@ -37,7 +38,10 @@ def generate_launch_description():
     ])
 
     robot_description = {
-        "robot_description": Command(["xacro ", model])
+        "robot_description": ParameterValue(
+            Command(["xacro ", model]),
+            value_type=str,
+        )
     }
 
     return LaunchDescription([
