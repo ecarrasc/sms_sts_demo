@@ -84,6 +84,6 @@
   </link>
 
   <!-- The axle centers are 40 mm apart along robot Y. -->
-  <xacro:drive side="left" y_offset="0.020" mount_rpy="0 1.57079632679 0" joint_name="left_wheel_joint" servo_id="1"/>
-  <xacro:drive side="right" y_offset="-0.020" mount_rpy="0 1.57079632679 0" joint_name="right_wheel_joint" servo_id="2"/>
+  <xacro:drive side="left" y_offset="-0.020" mount_rpy="0 1.57079632679 0" joint_name="left_wheel_joint" servo_id="1"/>
+  <xacro:drive side="right" y_offset="0.020" mount_rpy="0 1.57079632679 0" joint_name="right_wheel_joint" servo_id="2"/>
 </robot>
