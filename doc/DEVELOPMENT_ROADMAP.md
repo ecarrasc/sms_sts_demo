@@ -35,7 +35,7 @@ Implemented and verified with the ESP32 firmware and one connected servo:
 - Publishing `sensor_msgs/msg/JointState`.
 - RViz visualization of the one-joint model.
 
-Verification used the hardware launch with the serial device supplied explicitly. The ROS node connected to the ESP32, received valid `STATE` responses, published `/joint_states`, and supplied the joint state required for the `base_link` to `servo_horn` TF chain in RViz. A ROS command was accepted and the servo moved to the corresponding position:
+Verification used the hardware launch with the serial device supplied explicitly. The ROS node connected to the ESP32, received valid `STATE` responses, published `/joint_states`, and supplied the joint state required for the `base_link` to `servo_flange` TF chain in RViz. A ROS command was accepted and the servo moved to the corresponding position:
 
 ```sh
 ros2 topic pub --once /servo/command std_msgs/msg/Float64 "{data: 1.0}"

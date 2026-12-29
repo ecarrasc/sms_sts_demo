@@ -80,7 +80,7 @@ def generate_launch_description():
         ),
         DeclareLaunchArgument(
             "joint_name",
-            default_value="servo_output_joint",
+            default_value="wheel_joint",
             description="URDF joint controlled by the SMS/STS servo.",
         ),
         DeclareLaunchArgument(

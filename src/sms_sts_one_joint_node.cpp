@@ -210,7 +210,7 @@ public:
     serial_port_name_ = declare_parameter<std::string>("serial_port", "/dev/ttyUSB0");
     baud_rate_ = declare_parameter<int>("baud_rate", 115200);
     servo_id_ = declare_parameter<int>("servo_id", 1);
-    joint_name_ = declare_parameter<std::string>("joint_name", "servo_output_joint");
+    joint_name_ = declare_parameter<std::string>("joint_name", "wheel_joint");
     command_topic_ = declare_parameter<std::string>("command_topic", "servo/command");
     joint_states_topic_ = declare_parameter<std::string>("joint_states_topic", "joint_states");
     read_command_ = declare_parameter<std::string>("read_command", "READ");

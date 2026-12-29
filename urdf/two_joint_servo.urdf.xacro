@@ -1,0 +1,89 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="two_joint_servo">
+  <xacro:property name="mesh_scale" value="0.001 0.001 0.001"/>
+  <xacro:property name="motor_mass" value="0.055"/>
+  <xacro:property name="flange_radius" value="0.0096"/>
+  <xacro:property name="motor_spacing" value="0.040"/>
+  <xacro:property name="base_x" value="0.080"/>
+  <xacro:property name="base_y" value="0.100"/>
+  <xacro:property name="base_z" value="0.008"/>
+  <!-- The exported body spans about 24.724 mm in local Y. After mounting,
+       half of that height is below the actuator frame, so place the frame
+       24.724 mm above the base plane to put the body bottom on the base. -->
+  <xacro:property name="motor_mount_z" value="0.03506"/>
+
+  <xacro:macro name="motor_inertial" params="mass">
+    <inertial>
+      <mass value="${mass}"/>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <inertia ixx="0.00001" ixy="0" ixz="0" iyy="0.00001" iyz="0" izz="0.00001"/>
+    </inertial>
+  </xacro:macro>
+
+  <xacro:macro name="drive" params="side y_offset mount_rpy joint_name servo_id">
+    <link name="${side}_motor_case">
+      <xacro:motor_inertial mass="${motor_mass}"/>
+      <visual name="${side}_motor_body">
+        <geometry>
+          <mesh filename="package://sms_sts_demo/meshes/ST3215_body.stl" scale="${mesh_scale}"/>
+        </geometry>
+        <material name="motor_black">
+          <color rgba="0.16 0.16 0.16 1.0"/>
+        </material>
+      </visual>
+      <collision>
+        <origin xyz="0 0 0.012" rpy="0 0 0"/>
+        <geometry><box size="0.045 0.025 0.038"/></geometry>
+      </collision>
+    </link>
+
+    <link name="${side}_servo_flange">
+      <visual name="${side}_motor_axle">
+        <geometry>
+          <mesh filename="package://sms_sts_demo/meshes/ST3215_axle.stl" scale="${mesh_scale}"/>
+        </geometry>
+        <material name="axle_dark_metal">
+          <color rgba="0.25 0.27 0.30 1.0"/>
+        </material>
+      </visual>
+      <visual name="${side}_motor_flange">
+        <geometry>
+          <mesh filename="package://sms_sts_demo/meshes/ST3215_flange.stl" scale="${mesh_scale}"/>
+        </geometry>
+        <material name="flange_aluminum">
+          <color rgba="0.68 0.70 0.73 1.0"/>
+        </material>
+      </visual>
+    </link>
+
+    <joint name="${side}_motor_mount_joint" type="fixed">
+      <parent link="base_link"/>
+      <child link="${side}_motor_case"/>
+      <origin xyz="0 ${y_offset} ${motor_mount_z}" rpy="${mount_rpy}"/>
+    </joint>
+
+    <joint name="${joint_name}" type="continuous">
+      <parent link="${side}_motor_case"/>
+      <child link="${side}_servo_flange"/>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <axis xyz="0 0 1"/>
+      <limit effort="4.0" velocity="6.0"/>
+    </joint>
+  </xacro:macro>
+
+  <link name="base_link">
+    <visual>
+      <origin xyz="0 0 -0.004" rpy="0 0 0"/>
+      <geometry><box size="${base_x} ${base_y} ${base_z}"/></geometry>
+      <material name="base_white"><color rgba="0.92 0.92 0.92 1.0"/></material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 -0.004" rpy="0 0 0"/>
+      <geometry><box size="${base_x} ${base_y} ${base_z}"/></geometry>
+    </collision>
+  </link>
+
+  <!-- The axle centers are 40 mm apart along robot Y. -->
+  <xacro:drive side="left" y_offset="0.020" mount_rpy="0 1.57079632679 0" joint_name="left_wheel_joint" servo_id="1"/>
+  <xacro:drive side="right" y_offset="-0.020" mount_rpy="0 1.57079632679 0" joint_name="right_wheel_joint" servo_id="2"/>
+</robot>

@@ -4,7 +4,7 @@ This package is a separate educational demo. See the [development roadmap](DEVEL
 
 ## Verified one-joint path
 
-The one-joint hardware path has been verified with an ESP32 running `sms-sts-driver` and a servo at ID 1. The ROS 2 node connected over USB serial, requested feedback with `READ 1`, parsed the returned `STATE` line, published `/joint_states`, and allowed `robot_state_publisher` to publish the `base_link` to `servo_horn` transform used by RViz.
+The one-joint hardware path has been verified with an ESP32 running `sms-sts-driver` and a servo at ID 1. The ROS 2 node connected over USB serial, requested feedback with `READ 1`, parsed the returned `STATE` line, published `/joint_states`, and allowed `robot_state_publisher` to publish the `base_link` to `servo_flange` transform used by RViz.
 
 Launch the hardware path with the device currently assigned by Linux:
 
@@ -78,7 +78,7 @@ This demo is split into two repositories because two different computers are inv
     - Topic: `/joint_states`
     - Type: `sensor_msgs/msg/JointState`
   - `robot_state_publisher` uses `/joint_states` and the URDF to publish TF.
-  - RViz displays the moving servo horn.
+  - RViz displays the moving servo flange.
 
 ## ESP32 Firmware Repository
 
@@ -166,9 +166,9 @@ This demo is split into two repositories because two different computers are inv
     - Links:
       - `base_link`
       - `servo_case`
-      - `servo_horn`
+      - `servo_flange`
     - Joint:
-      - `servo_output_joint`
+      - `wheel_joint`
   - `rviz/sms_sts.rviz`
     - RViz configuration.
     - Displays the robot model and TF.
@@ -279,12 +279,12 @@ This demo is split into two repositories because two different computers are inv
 - If the commanded physical direction is opposite to the desired ROS direction:
   - Reverse the sign of `raw_ticks_per_rad`.
 
-- If RViz zero does not match the real horn zero:
+- If RViz zero does not match the real flange zero:
   - Adjust `raw_center`.
 
 ## Common Problems
 
-- RViz says no transform from `servo_horn` to `base_link`:
+- RViz says no transform from `servo_flange` to `base_link`:
   - `/joint_states` is probably missing.
   - Check:
     - `ros2 topic echo /joint_states`

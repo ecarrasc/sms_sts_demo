@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="one_joint_servo">
   <xacro:arg name="servo_model" default="sts3215"/>
-  <xacro:arg name="joint_name" default="servo_output_joint"/>
+  <xacro:arg name="joint_name" default="wheel_joint"/>
   <xacro:arg name="parent_link" default="base_link"/>
   <xacro:arg name="joint_limit_lower" default="-3.14159"/>
   <xacro:arg name="joint_limit_upper" default="3.14159"/>
@@ -16,13 +16,13 @@
   <xacro:property name="ear_x" value="0.054"/>
   <xacro:property name="ear_y" value="0.020"/>
   <xacro:property name="ear_z" value="0.003"/>
-  <xacro:property name="horn_radius" value="0.012"/>
-  <xacro:property name="horn_length" value="0.070"/>
-  <xacro:property name="horn_thickness" value="0.004"/>
+  <xacro:property name="flange_radius" value="0.012"/>
+  <xacro:property name="flange_length" value="0.070"/>
+  <xacro:property name="flange_thickness" value="0.004"/>
   <xacro:property name="shaft_radius" value="0.003"/>
   <xacro:property name="shaft_length" value="0.006"/>
   <xacro:property name="servo_mass" value="0.055"/>
-  <xacro:property name="horn_mass" value="0.010"/>
+  <xacro:property name="flange_mass" value="0.010"/>
 
   <xacro:macro name="box_inertial" params="mass x y z">
     <inertial>
@@ -83,12 +83,12 @@
     <origin xyz="0 0 0.03506" rpy="0 1.57079632679 0"/>
   </joint>
 
-  <link name="servo_horn">
+  <link name="servo_flange">
     <xacro:box_inertial
-      mass="${horn_mass}"
-      x="${horn_length}"
-      y="${horn_radius * 2.0}"
-      z="${horn_thickness}"/>
+      mass="${flange_mass}"
+      x="${flange_length}"
+      y="${flange_radius * 2.0}"
+      z="${flange_thickness}"/>
     <visual name="real_motor_axle">
       <origin xyz="0 0 0" rpy="0 0 0"/>
       <geometry>
@@ -108,16 +108,16 @@
       </material>
     </visual>
     <collision>
-      <origin xyz="${horn_length / 2.0} 0 0" rpy="0 0 0"/>
+      <origin xyz="${flange_length / 2.0} 0 0" rpy="0 0 0"/>
       <geometry>
-        <box size="${horn_length} ${horn_radius * 2.0} ${horn_thickness}"/>
+        <box size="${flange_length} ${flange_radius * 2.0} ${flange_thickness}"/>
       </geometry>
     </collision>
   </link>
 
   <joint name="$(arg joint_name)" type="revolute">
     <parent link="servo_case"/>
-    <child link="servo_horn"/>
+      <child link="servo_flange"/>
     <!-- The exported meshes share the SolidCraft assembly origin. The output
          axis is therefore already at the servo_case link origin. -->
     <origin xyz="0 0 0" rpy="0 0 0"/>
@@ -132,7 +132,7 @@
   <gazebo reference="servo_case">
     <material>Gazebo/Blue</material>
   </gazebo>
-  <gazebo reference="servo_horn">
+  <gazebo reference="servo_flange">
     <material>Gazebo/White</material>
   </gazebo>
 </robot>
