@@ -1,5 +1,43 @@
 # SMS/STS Servo ROS 2 Demo Overview
 
+This package is a separate educational demo. See the [development roadmap](DEVELOPMENT_ROADMAP.md) for the progression from one-joint position control to multi-servo protocol exercises.
+
+## Verified one-joint path
+
+The one-joint hardware path has been verified with an ESP32 running `sms-sts-driver` and a servo at ID 1. The ROS 2 node connected over USB serial, requested feedback with `READ 1`, parsed the returned `STATE` line, published `/joint_states`, and allowed `robot_state_publisher` to publish the `base_link` to `servo_horn` transform used by RViz.
+
+Launch the hardware path with the device currently assigned by Linux:
+
+```sh
+ros2 launch sms_sts_demo display.launch.py \
+  use_hardware:=true \
+  servo_id:=1 \
+  serial_port:=/dev/ttyUSB1
+```
+
+Send a position command in radians:
+
+```sh
+ros2 topic pub --once /servo/command std_msgs/msg/Float64 "{data: 1.0}"
+```
+
+The node converts the ROS command to the firmware command:
+
+```text
+MOVE 1 <raw_position> 1500 50
+```
+
+With the current demo defaults, `0.0` radians maps to approximately raw position `2048`, and the allowed command range is `-pi` to `+pi` radians. The conversion direction is configured by `raw_ticks_per_rad` and is currently negative.
+
+Check the resulting topics with:
+
+```sh
+ros2 topic echo /joint_states
+ros2 topic echo /tf
+```
+
+PlatformIO Monitor, Minicom and the ROS node must not use the ESP32 serial device at the same time. During verification, PlatformIO Monitor held the port and prevented the ROS node from receiving feedback; closing it resolved the problem.
+
 This demo is split into two repositories because two different computers are involved:
 
 - `sms-sts-driver`
