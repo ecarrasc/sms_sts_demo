@@ -53,6 +53,11 @@ def generate_launch_description():
         DeclareLaunchArgument("right_servo_id", default_value="2"),
         DeclareLaunchArgument("update_rate_hz", default_value="20.0"),
         DeclareLaunchArgument("state_request_timeout_ms", default_value="300"),
+        DeclareLaunchArgument(
+            "group_velocity_topic",
+            default_value="servos/velocities",
+            description="Float64MultiArray velocity command in joint inventory order.",
+        ),
         GroupAction(condition=UnlessCondition(hardware), actions=[
             Node(package="joint_state_publisher_gui", executable="joint_state_publisher_gui",
                  condition=IfCondition(use_gui)),
@@ -67,6 +72,7 @@ def generate_launch_description():
                 "baud_rate": LaunchConfiguration("baud_rate"),
                 "update_rate_hz": ParameterValue(LaunchConfiguration("update_rate_hz"), value_type=float),
                 "state_request_timeout_ms": LaunchConfiguration("state_request_timeout_ms"),
+                "group_velocity_topic": LaunchConfiguration("group_velocity_topic"),
                 "servo_ids": ParameterValue(["[", LaunchConfiguration("left_servo_id"), ", ",
                               LaunchConfiguration("right_servo_id"), "]"], value_type=list[int]),
                 "joint_names": ["left_wheel_joint", "right_wheel_joint"],

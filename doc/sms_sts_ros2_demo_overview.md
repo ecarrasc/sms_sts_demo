@@ -23,6 +23,44 @@ ros2 topic pub --once /servo/command std_msgs/msg/Float64 "{data: 1.0}"
 
 The node converts the ROS command to the firmware command:
 
+## Grouped two-drive velocity control
+
+Launch the two-drive hardware path with both servo IDs configured:
+
+```sh
+ros2 launch sms_sts_demo display_two_drives.launch.py \
+  use_hardware:=true \
+  serial_port:=/dev/ttyUSB0 \
+  left_servo_id:=1 \
+  right_servo_id:=2
+```
+
+The grouped topic uses SI units in this order:
+
+```text
+[left_wheel_joint, right_wheel_joint]
+```
+
+Publish both wheel velocities in rad/s:
+
+```sh
+ros2 topic pub --once /servos/velocities \
+  std_msgs/msg/Float64MultiArray \
+  "{data: [1.0, 1.0]}"
+```
+
+The node sends one `SET_VELOCITIES` request for both configured servo IDs.
+The firmware writes the two servo commands sequentially and applies its
+500 ms per-servo watchdog. A message with the wrong number of values is
+rejected and does not send a partial command. Individual and grouped velocity
+topics use a last-command-wins policy. The node logs a warning when control
+changes from one input source to the other.
+
+The grouped ROS 2 path and command-source arbitration were verified with the
+two-drive ESP32 setup on 2026-12-30. Invalid-array, missing-acknowledgement
+and out-of-range-array checks were also verified. Missing-acknowledgement and
+stale-response tests remain part of the software verification work.
+
 ```text
 MOVE 1 <raw_position> 1500 50
 ```
@@ -120,7 +158,7 @@ The default signed scale maps 1 rad/s to approximately −652 raw units. The bri
 ## ESP32 Firmware Repository
 
 - Location:
-  - `/home/ecarrasc/workspaces/c-cpp_ws/sms-sts-driver`
+  - `/home/ecarrasc/workspaces/git/sms-sts-driver`
 
 - Important files:
   - `platformio.ini`
@@ -195,7 +233,7 @@ The default signed scale maps 1 rad/s to approximately −652 raw units. The bri
 ## ROS 2 Repository
 
 - Location:
-  - `/home/ecarrasc/workspaces/ros2_ws/src/sms_sts_demo`
+  - `/home/ecarrasc/workspaces/git/sms_sts_demo`
 
 - Important files:
   - `urdf/one_joint_servo.urdf.xacro`

@@ -19,6 +19,7 @@
 #include "rclcpp/rclcpp.hpp"
 #include "sensor_msgs/msg/joint_state.hpp"
 #include "std_msgs/msg/float64.hpp"
+#include "std_msgs/msg/float64_multi_array.hpp"
 
 namespace
 {
@@ -212,6 +213,8 @@ public:
     const auto id = declare_parameter<int>("servo_id", 1);
     const auto joint = declare_parameter<std::string>("joint_name", "wheel_joint");
     const auto topic = declare_parameter<std::string>("command_topic", "servo/command");
+    const auto group_velocity_topic = declare_parameter<std::string>(
+      "group_velocity_topic", "servos/velocities");
     const auto ids = declare_parameter<std::vector<int64_t>>("servo_ids", {id});
     const auto names = declare_parameter<std::vector<std::string>>("joint_names", {joint});
     const auto prefixes = declare_parameter<std::vector<std::string>>("topic_prefixes", {"servo"});
@@ -243,6 +246,11 @@ public:
     joint_state_pub_ = create_publisher<sensor_msgs::msg::JointState>(
       declare_parameter<std::string>("joint_states_topic", "joint_states"), 10);
     std::set<std::string> topics;
+    if (ids.size() > 1) {
+      group_velocity_subscription_ = create_subscription<std_msgs::msg::Float64MultiArray>(
+        group_velocity_topic, rclcpp::QoS(1).durability_volatile(),
+        [this](const std_msgs::msg::Float64MultiArray & msg) {groupVelocity(msg);});
+    }
     for (size_t i = 0; i < ids.size(); ++i) {
       if (ids[i] < 1 || ids[i] > 253 || names[i].empty() || prefixes[i].empty() ||
         !std::isfinite(scales[i]) || scales[i] == 0 ||
@@ -284,6 +292,14 @@ private:
   void command(const Drive & drive, bool velocity, double value)
   {
     if (!serial_.isOpen()) {return;}
+    if (velocity && group_pending_) {
+      RCLCPP_WARN(get_logger(), "Ignoring individual velocity while grouped command is pending");
+      return;
+    }
+    if (velocity && grouped_control_active_) {
+      RCLCPP_WARN(get_logger(), "Individual velocity command takes control from grouped input");
+      grouped_control_active_ = false;
+    }
     std::ostringstream line;
     if (velocity) {
       // Forward only fresh publications. Never replay a speed after publisher loss.
@@ -309,12 +325,28 @@ private:
   void update()
   {
     if (!serial_.isOpen()) {return;}
+    if (group_pending_ && Clock::now() - group_started_ >= timeout_) {
+      group_pending_ = false;
+      RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 2000, "Grouped command timeout");
+    }
     if (pending_ && Clock::now() - started_ >= timeout_) {
       pending_ = false;
       RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 2000, "Feedback timeout");
     }
     std::string line;
     for (int count = 0; count < 64 && serial_.readLine(line); ++count) {
+      if (group_pending_) {
+        const auto ack = "ACK " + group_sequence_ + " applied";
+        if (line == ack) {
+          group_pending_ = false;
+          continue;
+        }
+        if (line.rfind("ERROR " + group_sequence_ + " ", 0) == 0) {
+          group_pending_ = false;
+          RCLCPP_ERROR(get_logger(), "Grouped command rejected: %s", line.c_str());
+          continue;
+        }
+      }
       if (line.rfind("WATCHDOG", 0) == 0 || line.rfind("ERROR", 0) == 0 ||
         line == "Write success: 0" || line == "Set success: 0" || line == "Mode success: 0")
       {
@@ -365,6 +397,45 @@ private:
       pending_ = serial_.writeLine(batch() ? "GET_STATES " + sequence_ :
           read_command_ + " " + std::to_string(drives_.front().id));
     }
+  }
+
+  void groupVelocity(const std_msgs::msg::Float64MultiArray & msg)
+  {
+    if (!serial_.isOpen()) {return;}
+    if (group_pending_) {
+      RCLCPP_WARN(get_logger(), "Previous grouped command is still awaiting acknowledgement");
+      return;
+    }
+    if (!grouped_control_active_) {
+      RCLCPP_INFO(get_logger(), "Grouped velocity input takes control from individual inputs");
+    }
+    if (msg.data.size() != drives_.size()) {
+      RCLCPP_WARN(
+        get_logger(), "Expected %zu grouped velocities, received %zu",
+        drives_.size(), msg.data.size());
+      return;
+    }
+
+    std::ostringstream line;
+    const auto sequence = ++counter_;
+    line << "SET_VELOCITIES " << drives_.size();
+    for (size_t i = 0; i < drives_.size(); ++i) {
+      const double raw = msg.data[i] * drives_[i].ticks;
+      if (!std::isfinite(raw) || std::abs(raw) > 3400.0) {
+        RCLCPP_WARN(get_logger(), "Invalid grouped speed for ID %d", drives_[i].id);
+        return;
+      }
+      line << ' ' << drives_[i].id << ' ' << std::lround(raw);
+    }
+    line << ' ' << sequence;
+    if (!serial_.writeLine(line.str())) {
+      RCLCPP_ERROR(get_logger(), "Grouped velocity command write failed");
+      return;
+    }
+    group_sequence_ = std::to_string(sequence);
+    group_started_ = Clock::now();
+    group_pending_ = true;
+    grouped_control_active_ = true;
   }
 
   bool batch() const {return drives_.size() > 1;}
@@ -495,9 +566,13 @@ private:
   std::chrono::milliseconds timeout_{100};
   Clock::time_point started_{};
   bool pending_ = false;
+  bool group_pending_ = false;
+  bool grouped_control_active_ = false;
   bool in_batch_ = false;
   uint32_t counter_ = 0;
   std::string sequence_;
+  std::string group_sequence_;
+  Clock::time_point group_started_{};
   SerialPort serial_;
 
   std::string serial_port_name_;
@@ -513,6 +588,8 @@ private:
   int command_acceleration_ = 50;
 
   rclcpp::Publisher<sensor_msgs::msg::JointState>::SharedPtr joint_state_pub_;
+  rclcpp::Subscription<std_msgs::msg::Float64MultiArray>::SharedPtr
+    group_velocity_subscription_;
   rclcpp::TimerBase::SharedPtr timer_;
 };
 

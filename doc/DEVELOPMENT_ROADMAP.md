@@ -100,17 +100,17 @@ Firmware revision `4e4e01d` includes initial `SET_VELOCITIES`, `GET_STATES`, `PI
 
 ### D3.1 — Protocol specification — documented
 
-See `sms-sts-driver/doc/v0.5_multi_servo_serial_protocol.md` for the wire contract, example exchange and implementation gaps at `4e4e01d`.
+See `sms-sts-driver/doc/v0.5_multi_servo_serial_protocol.md` for the wire contract, example exchange and D3.2 verification record.
 
 - Documented v0.5 command syntax, response framing, sequence IDs, acknowledgements and error codes.
 - Defined startup, timeout, explicit stop and recovery behavior, including partial bus-write failures.
 - Retained D0–D2 commands and documented how single-servo `READ <id>` relates to sequenced batch feedback.
 
-### D3.2 — ESP32 firmware (`sms-sts-driver`) — implemented, bench checks pending
+### D3.2 — ESP32 firmware (`sms-sts-driver`) — implemented and bench verified
 
-On 2026-12-29 the firmware build and simulated bus tests passed. The operator confirmed `GET_STATES 3` in Minicom. No grouped motion results have been recorded. After restart, confirm the serial device and use only one serial client at a time.
+On 2026-12-30 the firmware build and simulated bus tests passed. The operator confirmed grouped feedback, same and opposite grouped motion, continuous 10 Hz commands, watchdog stopping, explicit STOP and recovery in Minicom with IDs 1 and 2. After restart, confirm the serial device and use only one serial client at a time.
 
-Resume with fresh feedback for IDs 1 and 2. With operator approval and a safe bench setup, check same and opposite directions, both 500 ms watchdogs and explicit STOP. Verify actual stopping separately from acknowledgements. Test continuous 10 Hz commands with feedback and fault recovery. Record the flashed revision and results. D3.3 is the next software task.
+The D3.2 acceptance checks are complete. D3.3 is the active software task.
 
 - Validate the entire `SET_VELOCITIES` request before changing modes or writing commands. Reject malformed input, duplicate or unregistered IDs and speeds outside model limits.
 - Bound input parsing, report consistent `ACK` and `ERROR` results and verify `GET_STATES` framing and feedback validity.
@@ -119,9 +119,25 @@ Resume with fresh feedback for IDs 1 and 2. With operator approval and a safe be
 
 ### D3.3 — ROS 2 integration (`sms_sts_demo`)
 
+Initial grouped velocity support is implemented in the existing multi-joint
+node. `display_two_drives.launch.py` exposes `/servos/velocities` as a
+`Float64MultiArray` in the configured joint order. The node converts each
+rad/s value using its configured `ticks_per_rad` and sends one
+`SET_VELOCITIES` request containing the complete inventory. The package builds
+successfully with `colcon build --packages-select sms_sts_demo --symlink-install`.
+
+The node matches grouped acknowledgements and errors by sequence ID and times
+out an unacknowledged grouped command. Individual and grouped velocity inputs
+use a last-command-wins policy, with a warning when control changes source.
+The operator verified grouped same-direction and opposite-direction commands
+and the command-source arbitration with the real ESP32 on 2026-12-30. The
+operator also verified wrong-length and out-of-range grouped arrays. These
+were rejected before serial transmission. The remaining D3.3 work is stale
+response handling and deterministic protocol-mock tests.
+
 - Add the proposed `/servos/velocities` topic using `std_msgs/msg/Float64MultiArray` in rad/s. Require one value per actuator in configured inventory order.
 - Apply each actuator's signed conversion and send one serial request per group. Keep individual position and velocity topics and define how competing commands are handled.
-- Match acknowledgements and errors by sequence ID. Detect missing responses and stale feedback.
+- Match acknowledgements and errors by sequence ID. Detect missing responses and stale feedback. (Grouped command acknowledgement matching is implemented.)
 
 With default IDs and scales, the proposed mapping for `[1.0, 1.0]` and sequence 42 is
 
